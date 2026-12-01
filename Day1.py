@@ -4,6 +4,8 @@ from collections import defaultdict
 
 from utils import read_file
 
+N = 3
+
 if __name__ == '__main__':
     filename = 'input/Day1.txt'
     data = read_file(filename)
@@ -14,5 +16,5 @@ if __name__ == '__main__':
 
     counts_sorted = sorted(counts.items(), key=lambda x: x[1], reverse=True)
 
-    print(f"The answer to part 1 is {np.prod([x[0] for x in counts_sorted[0:3]])}")
-    print(f"The answer to part 2 is {np.prod([x[0] for x in counts_sorted[-3:]])}")
+    print(f"The answer to part 1 is {np.prod([x[0] for x in counts_sorted[0:N]])}")
+    print(f"The answer to part 2 is {np.prod([x[0] for x in counts_sorted[-N:]])}")
