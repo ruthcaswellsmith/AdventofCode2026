@@ -24,7 +24,6 @@ if __name__ == '__main__':
 
     new_program = ''
     for letter in REORDERED:
-        count = program.count(letter)
-        for i in range(count):
-            new_program += letter
+        new_program += program.count(letter) * letter
+
     print(f"The answer to part 2 is {count_steps(new_program)}")
