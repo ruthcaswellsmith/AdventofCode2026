@@ -25,7 +25,7 @@ if __name__ == '__main__':
         for j in range(1, max(max_x - x, x) + 1):
             for i in range(1, max(max_y - y, y) + 1):
                 if (x + i, y + j) in trees and (x + j, y - i) in trees and \
-                        (x + i + j, y + -i + j) in trees:
+                        (x + i + j, y - i + j) in trees:
                     trees[(x, y)] += 1
 
     print(f"The answer to part 2 is {sum(trees.values())}")
