@@ -29,4 +29,3 @@ if __name__ == '__main__':
                     trees[(x, y)] += 1
 
     print(f"The answer to part 2 is {sum(trees.values())}")
-    
