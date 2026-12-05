@@ -11,16 +11,27 @@ def match_repeating_pattern(pattern: str, repeat: str) -> bool:
 
     if not repeat:
         return False
-    
+
     if re.match(pattern, (len(pattern)//len(repeat) + 1) * repeat[:len(pattern)]):
         return True
+
     return False
+
+def place_color_in_repeat(repeat: str, color: str, pos_in_rep: int):
+    """Takes a pattern and returns a pattern with color, or returns
+    None if color cannot fit in pattern."""
+    if repeat[pos_in_rep] in ['.', color]:
+        # We can replace a . with color (or it sits on top of same color)
+        return repeat[:pos_in_rep] + color + repeat[pos_in_rep + 1:]
+    else:
+        # This color won't fit in the existing pattern
+        return None
 
 def find_min_instructions(barcode: str) -> str:
     # First replace ? with .
     barcode = barcode.replace('?', '.')
 
-    # First find min number of unique colors
+    # Find min number of unique colors
     colors = set(barcode.replace('.', ''))
 
     # Edge cases that are easy to solve
@@ -37,33 +48,19 @@ def find_min_instructions(barcode: str) -> str:
         repeat = barcode[:repeat_length]
         rem_colors = [(m.group(), m.start()) for m in re.finditer(COLORS, barcode)]
 
-        # while we have room in the repeat and we have colors left to fill it
+        # while we have room in the repeat and we have remaining colors
         while '.' in repeat and len(rem_colors) > 0:
             # get the next color
             color, pos = rem_colors[0]
-            pos_in_patt = pos % len(repeat)
-            repeat = place_color_in_patt(repeat, color, pos_in_patt)
-            if repeat:
-                rem_colors = rem_colors[1:]
-            else:
-                # this pattern doesn't work
+            pos_in_rep = pos % len(repeat)
+            repeat = place_color_in_repeat(repeat, color, pos_in_rep)
+            if not repeat:
                 break
+            rem_colors = rem_colors[1:]
 
         found = match_repeating_pattern(barcode, repeat)
 
     return repeat
-
-def place_color_in_patt(repeat: str, color: str, pos_in_patt: int):
-    if repeat[pos_in_patt] == '.':
-        # We can add this color to the pattern
-        return repeat[:pos_in_patt] + color + repeat[pos_in_patt + 1:]
-    elif repeat[pos_in_patt] == color:
-        # Pattern still works as is but we should get the next color
-        return repeat
-    else:
-        # This color won't fit in the existing pattern so we need to increase the pattern length
-        return None
-
 
 def process_barcodes(data: list[str]):
 
