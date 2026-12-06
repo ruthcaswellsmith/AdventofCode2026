@@ -1,20 +1,17 @@
 from utils import read_file
-
 from typing import Set
-
-from collections import defaultdict
 from itertools import product
-
 import sys
+
 sys.setrecursionlimit(10_000)
 
-def press_buttons(current_val: str, outputs: Set[str]):
+def press_all_buttons(current_val: str, outputs: Set[str]):
     if current_val in outputs:
         return
     outputs.add(current_val)
     for b in buttons:
         new_val = b.press(current_val)
-        press_buttons(new_val, outputs)
+        press_all_buttons(new_val, outputs)
 
 
 class Button:
@@ -134,5 +131,5 @@ if __name__ == '__main__':
     print(f'The answer to Part 1 is {sum([int(s) for s in outputs])}')
 
     outputs = set()
-    press_buttons('0', outputs)
+    press_all_buttons('0', outputs)
     print(f'The answer to Part 2 is {sum([int(s) for s in outputs])}')
