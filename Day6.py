@@ -6,12 +6,13 @@ KNOWN_LIGHTS = {'1': (47+30j), '2': (29+59j), '3': (56+35j)}
 UNKNOWN_LIGHT = '2026'
 
 def traverse_edges(pos, edges):
-    for i, e in enumerate(edges.keys()):
-        delta = [1, 1j, -1, -1j][i]
-        for l in edges[e][:-1]:
+    delta = 1
+    for side in edges.values():
+        for l in side[:-1]:
             coords[l] = pos
             pos += delta
-            lights.remove_node(l)
+        lights.remove_nodes_from(side[:-1])
+        delta *= 1j
 
 def get_transform(coords):
     lights = list(KNOWN_LIGHTS.keys())
