@@ -1,5 +1,5 @@
 from utils import read_file
-from typing import List, Dict, Tuple
+from typing import List, Dict
 import networkx as nx
 
 KNOWN_LIGHTS = {'1': (47+30j), '2': (29+59j), '3': (56+35j)}
@@ -7,11 +7,11 @@ UNKNOWN_LIGHT = '2026'
 
 def traverse_edges(pos, edges):
     delta = 1
-    for side in edges.values():
-        for l in side[:-1]:
+    for edge in edges.values():
+        for l in edge[:-1]:     # Process up to but not including the next corner
             coords[l] = pos
             pos += delta
-        lights.remove_nodes_from(side[:-1])
+        lights.remove_nodes_from(edge[:-1])
         delta *= 1j
 
 def get_transform(coords):
@@ -25,7 +25,7 @@ def get_transform(coords):
     if a * x3 + b == y3:
         return lambda x: a * x + b
 
-    # if that doesn't work try mirrored, then rorate and shift
+    # if that doesn't work try mirror, then rotate and shift
     a = (y2 - y1) / (x2 - x1).conjugate()
     b = y1 - a * x1.conjugate()
     if a * x3.conjugate() + b == y3:
@@ -66,21 +66,23 @@ if __name__ == '__main__':
         l1, rem = line.split('-')
         lights.add_edges_from((l1, b) for b in rem.split(','))
 
-    # Now we're going to assign coordinates to each of the lights
-    # We'll assign coordinates to edges, then drop edges and do it again on
-    # smaller square until we have one light left
+    # We're going to assign coordinates to each of the lights, working
+    # our way along the outside edges.  As we go we drop these lights
+    # from the graph, then move into the next inner square and repeat
+    # until we have one light left
 
+    # Let's get oriented!
     corners = get_ordered_corners()
     pos, coords = -1-1j, {}
 
     while len(lights.nodes()) > 1:
-        # We've moved to an inner square so increase our position
+        # We've moved to an inner square so increase our position diagonally
         pos += 1+1j
 
-        # Save ordered corners for next smallest square
+        # Save corners of next inner square in the same orientation
         next_corners = get_next_corners(corners)
 
-        # Now tranverse each edge
+        # Now tranverse each outside edge
         edges = get_lights_along_edges(corners)
         traverse_edges(pos, edges)
 
