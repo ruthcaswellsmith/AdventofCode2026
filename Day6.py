@@ -5,13 +5,12 @@ import networkx as nx
 KNOWN_LIGHTS = {'1': (47+30j), '2': (29+59j), '3': (56+35j)}
 UNKNOWN_LIGHT = '2026'
 
-def traverse_edges(pos, edges):
+def assign_coords_to_edges(pos, edges):
     delta = 1
     for edge in edges.values():
         for l in edge[:-1]:     # Process up to but not including the next corner
             coords[l] = pos
             pos += delta
-        lights.remove_nodes_from(edge[:-1])
         delta *= 1j
 
 def get_transform(coords):
@@ -73,21 +72,20 @@ if __name__ == '__main__':
 
     # Let's get oriented!
     corners = get_ordered_corners()
-    pos, coords = -1-1j, {}
+    pos, coords = 0, {}
 
     while len(lights.nodes()) > 1:
-        # We've moved to an inner square so increase our position diagonally
-        pos += 1+1j
-
         # Save corners of next inner square in the same orientation
         next_corners = get_next_corners(corners)
 
-        # Now tranverse each outside edge
         edges = get_lights_along_edges(corners)
-        traverse_edges(pos, edges)
+        assign_coords_to_edges(pos, edges)
+        for edge in edges.values():
+            lights.remove_nodes_from(edge[:-1])
 
-        # Now let's move to next inner square
+        # Move to next inner square
         corners = [next_corners[c] for c in corners]
+        pos += 1+1j
 
     print(f'The answer to Part 1 is {list(lights.nodes)[0]}')
 
@@ -95,6 +93,3 @@ if __name__ == '__main__':
     transform = get_transform(coords)
     unknown_light_coords = transform(coords[UNKNOWN_LIGHT])
     print(f'The answer to Part 2 is {int(unknown_light_coords.real), int(unknown_light_coords.imag)}')
-
-
-
