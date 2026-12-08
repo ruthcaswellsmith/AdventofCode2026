@@ -28,9 +28,7 @@ if __name__ == '__main__':
     pword_length = int(data[2].split('Password length: ')[1])
 
     pword = find_pword(pword_start, pword_length)
-
     print(f'The answer to Part 1 is {pword}.')
 
     pword = find_pword(100000000000000 + pword_start, pword_length)
-
     print(f'The answer to Part 2 is {pword}.')
