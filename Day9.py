@@ -1,5 +1,3 @@
-from networkx.generators.community import connected_caveman_graph
-
 from utils import read_file
 from typing import List, Dict
 from enum import Enum, auto
@@ -95,8 +93,8 @@ class Trace(str, Enum):
 
     @classmethod
     def from_edges(cls, edges: Dict[Edge, EdgeStatus]):
-        blocked = {e for e, status in edges if status == EdgeStatus.BLOCKED}
-        connected = {e for e, status in edges if status == EdgeStatus.CONNECTED}
+        blocked = {e for e, status in edges.items() if status == EdgeStatus.BLOCKED}
+        connected = {e for e, status in edges.items() if status == EdgeStatus.CONNECTED}
 
         if len(blocked) == 2:
             connected = set(Edge) - blocked
@@ -126,65 +124,36 @@ class MainBoard:
         return total
 
     def deduce_unknowns(self):
-        edges = {e: EdgeStatus.UNKNOWN for e in Edge}
-
         for pos in (tuple(p) for p in np.argwhere(self.grid == Trace.UNKNOWN.value)):
+            edges = {e: EdgeStatus.UNKNOWN for e in Edge}
             if pos[0] == 0:
                 edges[Edge.TOP] = EdgeStatus. BLOCKED
             elif pos[0] == self.max_x:
                 edges[Edge.BOTTOM] = EdgeStatus.BLOCKED
-            elif pos[1] == 0:
+            if pos[1] == 0:
                 edges[Edge.LEFT] = EdgeStatus.BLOCKED
             elif pos[1] == self.max_y:
                 edges[Edge.RIGHT] = EdgeStatus.BLOCKED
-            else:
-                pass
 
             for e in Edge:
-                if e not in edges:
+                if edges[e] != EdgeStatus.BLOCKED:
                     new_pos = add(pos, e.deltas)
                     edges[e] = Trace(self.grid[new_pos]).edges[e.opposite]
 
-            self.grid[pos] = Trace.from_edges(edges)
+            self.grid[pos] = Trace.from_edges(edges).value
 
-    def deduce_connectors(self):
-        for pos in np.argwhere(self.grid == Trace.F.value):
-            if pos[1] < self.max_y - 1:
-                if self.grid[pos[0], pos[1] + 2] == Trace.SEVEN:
-                    self.grid[pos[0], pos[1] + 1] = Trace.HORIZONTAL.value
-            if pos[0] < self.max_x - 1:
-                if self.grid[pos[0] + 2, pos[1]] == Trace.J:
-                    self.grid[pos[0] + 1, pos[1]] = Trace.VERTICAL.value
-        for pos in np.argwhere(self.grid == Trace.L.value):
-            if pos[1] < self.max_y - 1:
-                if self.grid[pos[0], pos[1] + 2] == Trace.J:
-                    self.grid[pos[0], pos[1] + 1] = Trace.HORIZONTAL.value
-            if pos[0] > 1:
-                if self.grid[pos[0] - 2, pos[1]] == Trace.SEVEN:
-                    self.grid[pos[0] - 1, pos[1]] = Trace.VERTICAL.value
-
-    def process_unknown(self, pos: tuple[int, int]) -> Trace:
-        blocked = set()
-        if (pos[0] == 0 or self.grid[pos[0] - 1, pos[1]] in
-                (Trace.J, Trace.L, Trace.HORIZONTAL, Trace.OBSTRUCTION)):
-            blocked.add(Edge.TOP)
-        if (pos[0] == self.max_x or self.grid[pos[0] + 1, pos[1]] in
-                (Trace.F, Trace.SEVEN, Trace.HORIZONTAL, Trace.OBSTRUCTION)):
-            blocked.add(Edge.BOTTOM)
-        if (pos[1] == 0 or self.grid[pos[0], pos[1] - 1] in
-                (Trace.J ,Trace.SEVEN, Trace.VERTICAL, Trace.OBSTRUCTION)):
-            blocked.add(Edge.LEFT)
-        if (pos[1] == self.max_y or self.grid[pos[0], pos[1] + 1] in
-                (Trace.F, Trace.L, Trace.VERTICAL, Trace.OBSTRUCTION)):
-            blocked.add(Edge.RIGHT)
-
-        return Trace.from_blocked(blocked).value
 
 if __name__ == '__main__':
-    filename = 'input/test.txt'
+    filename = 'input/Day9.txt'
     data = read_file(filename)
 
     main_board = MainBoard(data)
-    main_board.deduce_corners()
-    main_board.deduce_connectors()
+    changed = True
+    count = 0
+    while changed:
+        saved = main_board.grid.copy()
+        main_board.deduce_unknowns()
+        if np.array_equal(saved, main_board.grid):
+            changed = False
+        count += 1
     print(main_board.print_time)
