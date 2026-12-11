@@ -1,11 +1,10 @@
 from utils import read_file
 from typing import List
+from more_itertools import split_at
 import heapq
 import networkx as nx
 import numpy as np
-import sys
 
-sys.setrecursionlimit(30_000)
 
 def add(a, b):
     return tuple(x + y for x, y in zip(a, b))
@@ -69,7 +68,6 @@ class Region:
             if steps > best[pos]:
                 continue
             if pos == self.shelters:
-                print(f'Found a solution {steps}')
                 return steps
 
             for delta in [(1, 0), (0, 1), (-1, 0), (0, -1)]:
@@ -84,13 +82,7 @@ if __name__ == '__main__':
     filename = 'input/Day10.txt'
     data = read_file(filename)
 
-    rs = []
-    while "" in data:
-        rs.append(data[:data.index("")])
-        data = data[data.index("") + 1:]
-    rs.append(data)
-
-    regions = [Region(r) for r in rs]
+    regions = [Region(block) for block in list(split_at(data, lambda x: x == ""))]
 
     print(f'The answer to Part 1 is '
           f'{np.prod([sum(r.min_dists(r.robot_positions)) for r in regions])}')
