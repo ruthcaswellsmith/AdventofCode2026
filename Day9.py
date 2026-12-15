@@ -1,10 +1,11 @@
-from networkx.utils.rcm import connected_cuthill_mckee_ordering
-
 from utils import read_file
 from typing import List, Dict
 from enum import Enum, auto
 import numpy as np
 import copy
+import sys
+
+sys.setrecursionlimit(100_000)
 
 def add(a, b):
     return tuple(x + y for x, y in zip(a, b))
@@ -46,40 +47,7 @@ class Trace(str, Enum):
 
     @property
     def edges(self):
-        return {
-            Trace.F: {Edge.TOP: EdgeStatus.BLOCKED,
-                      Edge.RIGHT: EdgeStatus.CONNECTED,
-                      Edge.BOTTOM: EdgeStatus.CONNECTED,
-                      Edge.LEFT: EdgeStatus.BLOCKED},
-            Trace.SEVEN: {Edge.TOP: EdgeStatus.BLOCKED,
-                          Edge.RIGHT: EdgeStatus.BLOCKED,
-                          Edge.BOTTOM: EdgeStatus.CONNECTED,
-                          Edge.LEFT: EdgeStatus.CONNECTED},
-            Trace.J: {Edge.TOP: EdgeStatus.CONNECTED,
-                      Edge.RIGHT: EdgeStatus.BLOCKED,
-                      Edge.BOTTOM: EdgeStatus.BLOCKED,
-                      Edge.LEFT: EdgeStatus.CONNECTED},
-            Trace.L: {Edge.TOP: EdgeStatus.CONNECTED,
-                      Edge.RIGHT: EdgeStatus.CONNECTED,
-                      Edge.BOTTOM: EdgeStatus.BLOCKED,
-                      Edge.LEFT: EdgeStatus.BLOCKED},
-            Trace.VERTICAL: {Edge.TOP: EdgeStatus.CONNECTED,
-                             Edge.RIGHT: EdgeStatus.BLOCKED,
-                             Edge.BOTTOM: EdgeStatus.CONNECTED,
-                             Edge.LEFT: EdgeStatus.BLOCKED},
-            Trace.HORIZONTAL: {Edge.TOP: EdgeStatus.BLOCKED,
-                               Edge.RIGHT: EdgeStatus.CONNECTED,
-                               Edge.BOTTOM: EdgeStatus.BLOCKED,
-                               Edge.LEFT: EdgeStatus.CONNECTED},
-            Trace.UNKNOWN: {Edge.TOP: EdgeStatus.UNKNOWN,
-                            Edge.RIGHT: EdgeStatus.UNKNOWN,
-                            Edge.BOTTOM: EdgeStatus.UNKNOWN,
-                            Edge.LEFT: EdgeStatus.UNKNOWN},
-            Trace.OBSTRUCTION: {Edge.TOP: EdgeStatus.BLOCKED,
-                                Edge.RIGHT: EdgeStatus.BLOCKED,
-                                Edge.BOTTOM: EdgeStatus.BLOCKED,
-                                Edge.LEFT: EdgeStatus.BLOCKED},
-        }[self]
+        return TRACE_EDGES[self]
 
     @property
     def print_time(self):
@@ -113,11 +81,50 @@ class Trace(str, Enum):
                 return t
         raise ValueError(f"No trace matches {all_edges}")
 
+    @classmethod
+    def from_connected(cls, connected: set):
+        return cls.from_edges({e: EdgeStatus.CONNECTED if e in connected else EdgeStatus.BLOCKED
+                                     for e in Edge})
+
+TRACE_EDGES = {
+        Trace.F: {Edge.TOP: EdgeStatus.BLOCKED,
+                  Edge.RIGHT: EdgeStatus.CONNECTED,
+                  Edge.BOTTOM: EdgeStatus.CONNECTED,
+                  Edge.LEFT: EdgeStatus.BLOCKED},
+        Trace.SEVEN: {Edge.TOP: EdgeStatus.BLOCKED,
+                      Edge.RIGHT: EdgeStatus.BLOCKED,
+                      Edge.BOTTOM: EdgeStatus.CONNECTED,
+                      Edge.LEFT: EdgeStatus.CONNECTED},
+        Trace.J: {Edge.TOP: EdgeStatus.CONNECTED,
+                  Edge.RIGHT: EdgeStatus.BLOCKED,
+                  Edge.BOTTOM: EdgeStatus.BLOCKED,
+                  Edge.LEFT: EdgeStatus.CONNECTED},
+        Trace.L: {Edge.TOP: EdgeStatus.CONNECTED,
+                  Edge.RIGHT: EdgeStatus.CONNECTED,
+                  Edge.BOTTOM: EdgeStatus.BLOCKED,
+                  Edge.LEFT: EdgeStatus.BLOCKED},
+        Trace.VERTICAL: {Edge.TOP: EdgeStatus.CONNECTED,
+                         Edge.RIGHT: EdgeStatus.BLOCKED,
+                         Edge.BOTTOM: EdgeStatus.CONNECTED,
+                         Edge.LEFT: EdgeStatus.BLOCKED},
+        Trace.HORIZONTAL: {Edge.TOP: EdgeStatus.BLOCKED,
+                           Edge.RIGHT: EdgeStatus.CONNECTED,
+                           Edge.BOTTOM: EdgeStatus.BLOCKED,
+                           Edge.LEFT: EdgeStatus.CONNECTED},
+        Trace.UNKNOWN: {Edge.TOP: EdgeStatus.UNKNOWN,
+                        Edge.RIGHT: EdgeStatus.UNKNOWN,
+                        Edge.BOTTOM: EdgeStatus.UNKNOWN,
+                        Edge.LEFT: EdgeStatus.UNKNOWN},
+        Trace.OBSTRUCTION: {Edge.TOP: EdgeStatus.BLOCKED,
+                            Edge.RIGHT: EdgeStatus.BLOCKED,
+                            Edge.BOTTOM: EdgeStatus.BLOCKED,
+                            Edge.LEFT: EdgeStatus.BLOCKED},
+    }
 
 class MainBoard:
     def __init__(self, data: List[str]):
         self.grid = np.array([list(line) for line in data])
-        self.max_x, self.max_y = len(data[0]) - 1, len(data) - 1
+        self.max_row, self.max_col = len(data[0]) - 1, len(data) - 1
         self.start = (0, 0)
         self.total_traces = np.sum(self.grid != '#')
 
@@ -136,41 +143,56 @@ class MainBoard:
             if np.array_equal(saved, self.grid):
                 changed = False
 
+    def get_edges(self, pos):
+        edges = {e: EdgeStatus.UNKNOWN for e in Edge}
+        if pos[0] == 0:
+            edges[Edge.TOP] = EdgeStatus.BLOCKED
+        elif pos[0] == self.max_row:
+            edges[Edge.BOTTOM] = EdgeStatus.BLOCKED
+        if pos[1] == 0:
+            edges[Edge.LEFT] = EdgeStatus.BLOCKED
+        elif pos[1] == self.max_col:
+            edges[Edge.RIGHT] = EdgeStatus.BLOCKED
+
+        for e in Edge:
+            if edges[e] != EdgeStatus.BLOCKED:
+                neighbor = add(pos, e.deltas)
+                edges[e] = Trace(self.grid[neighbor]).edges[e.opposite]
+        return edges
+
     def deduce_unknowns(self):
         for pos in (tuple(p) for p in np.argwhere(self.grid == Trace.UNKNOWN.value)):
-            edges = {e: EdgeStatus.UNKNOWN for e in Edge}
-            if pos[0] == 0:
-                edges[Edge.TOP] = EdgeStatus. BLOCKED
-            elif pos[0] == self.max_x:
-                edges[Edge.BOTTOM] = EdgeStatus.BLOCKED
-            if pos[1] == 0:
-                edges[Edge.LEFT] = EdgeStatus.BLOCKED
-            elif pos[1] == self.max_y:
-                edges[Edge.RIGHT] = EdgeStatus.BLOCKED
-
-            for e in Edge:
-                if edges[e] != EdgeStatus.BLOCKED:
-                    new_pos = add(pos, e.deltas)
-                    edges[e] = Trace(self.grid[new_pos]).edges[e.opposite]
-
-            self.grid[pos] = Trace.from_edges(edges).value
+            self.grid[pos] = Trace.from_edges(self.get_edges(pos)).value
 
     def find_loop(self, pos: tuple[int, int],
                   entry: Edge,
-                  grid: np.array,
+                  board,
                   visited: set[tuple[int, int]],
-                  ) -> np.array:
+                  ):
 
-        if Trace[grid[pos]] == EdgeStatus.BLOCKED:
+        assert 0 <= pos[0] <= self.max_row and 0 <= pos[1] <= self.max_col, \
+            f'Stepped off the grid at {pos}'
+        assert board.grid[pos] != '#', f'Entered an obstruction at {pos}'
+
+        if Trace(board.grid[pos]).edges[entry] == EdgeStatus.BLOCKED:
             return None
 
         if pos == self.start and len(visited) == self.total_traces:
-            return grid
+            return board
 
         if pos in visited:
             return None
 
-        edges = Trace[self.grid[pos]].edges
+        if board.grid[pos] != ".":
+            # We know what this trace is let's just follow it
+            connected = {e for e, status in Trace(board.grid[pos]).edges.items() if status == EdgeStatus.CONNECTED}
+            exit_side, = connected - {entry}
+            return self.find_loop(add(pos, exit_side.deltas),
+                                      exit_side.opposite,
+                                      board,
+                                      visited | {pos})
+
+        edges = board.get_edges(pos)
         edges[entry] = EdgeStatus.CONNECTED
         connected = {e for e, status in edges.items() if status == EdgeStatus.CONNECTED}
 
@@ -178,32 +200,23 @@ class MainBoard:
             return None
 
         if len(connected) == 2:
-            possibilities = [Trace.from_edges(edges)]
+            exits = connected - {entry}
         else:
-            possibilities = []
-            unknowns = {e for e, status in edges.items() if status == EdgeStatus.UNKNOWN}
-            for e in unknowns:
-                edges[e] = EdgeStatus.CONNECTED
-                blocked = [e for e in Edge if edges[e] != EdgeStatus.CONNECTED]
-                for e in blocked:
-                    edges[e] = EdgeStatus.BLOCKED
-                possibilities.append(Trace.from_edges(edges))
+            exits = {e for e, status in edges.items() if status == EdgeStatus.UNKNOWN}
 
-        for p in possibilities:
-            connected = [e for e in Edge if edges[e] == EdgeStatus.CONNECTED]
-            exit = [c for c in connected if c != entry][0]
-            new_board = copy.deepcopy(grid)
-            new_board.grid[pos] = p.value
+        for exit_side in exits:
+            trace = Trace.from_connected({entry, exit_side})
+            new_board = copy.deepcopy(board)
+            new_board.grid[pos] = trace.value
             new_board.deduce_all_unknowns()
-            new_grid = self.find_loop(add(pos, exit.deltas),
-                                      exit.opposite,
-                                      new_board.grid,
+            new_board = self.find_loop(add(pos, exit_side.deltas),
+                                      exit_side.opposite,
+                                      new_board,
                                       visited | {pos})
-            if new_grid is not None:
-                return new_grid
-            return None
+            if new_board is not None:
+                return new_board
+        return None
 
-        raise ValueError(f'No loop found!')
 
 if __name__ == '__main__':
     filename = 'input/Day9.txt'
@@ -214,5 +227,5 @@ if __name__ == '__main__':
     main_board.deduce_all_unknowns()
     print(f'The answer to Part 1 is {main_board.print_time}.')
 
-    main_board.find_loop()
-    print(f'The answer to Part 2 is {main_board.print_time}.')
+    # new_board = main_board.find_loop(main_board.start, Edge.BOTTOM, main_board, set())
+    # print(f'The answer to Part 2 is {new_board.print_time}.')
