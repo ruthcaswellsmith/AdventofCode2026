@@ -1,7 +1,10 @@
+from networkx.utils.rcm import connected_cuthill_mckee_ordering
+
 from utils import read_file
 from typing import List, Dict
 from enum import Enum, auto
 import numpy as np
+import copy
 
 def add(a, b):
     return tuple(x + y for x, y in zip(a, b))
@@ -115,6 +118,8 @@ class MainBoard:
     def __init__(self, data: List[str]):
         self.grid = np.array([list(line) for line in data])
         self.max_x, self.max_y = len(data[0]) - 1, len(data) - 1
+        self.start = (0, 0)
+        self.total_traces = np.sum(self.grid != '#')
 
     @property
     def print_time(self):
@@ -122,6 +127,14 @@ class MainBoard:
         for (row, col), c in np.ndenumerate(self.grid):
             total += Trace(c).print_time * (1 + row + 1000 * col)
         return total
+
+    def deduce_all_unknowns(self):
+        changed = True
+        while changed:
+            saved = self.grid.copy()
+            self.deduce_unknowns()
+            if np.array_equal(saved, self.grid):
+                changed = False
 
     def deduce_unknowns(self):
         for pos in (tuple(p) for p in np.argwhere(self.grid == Trace.UNKNOWN.value)):
@@ -142,18 +155,64 @@ class MainBoard:
 
             self.grid[pos] = Trace.from_edges(edges).value
 
+    def find_loop(self, pos: tuple[int, int],
+                  entry: Edge,
+                  grid: np.array,
+                  visited: set[tuple[int, int]],
+                  ) -> np.array:
+
+        if Trace[grid[pos]] == EdgeStatus.BLOCKED:
+            return None
+
+        if pos == self.start and len(visited) == self.total_traces:
+            return grid
+
+        if pos in visited:
+            return None
+
+        edges = Trace[self.grid[pos]].edges
+        edges[entry] = EdgeStatus.CONNECTED
+        connected = {e for e, status in edges.items() if status == EdgeStatus.CONNECTED}
+
+        if len(connected) > 2:
+            return None
+
+        if len(connected) == 2:
+            possibilities = [Trace.from_edges(edges)]
+        else:
+            possibilities = []
+            unknowns = {e for e, status in edges.items() if status == EdgeStatus.UNKNOWN}
+            for e in unknowns:
+                edges[e] = EdgeStatus.CONNECTED
+                blocked = [e for e in Edge if edges[e] != EdgeStatus.CONNECTED]
+                for e in blocked:
+                    edges[e] = EdgeStatus.BLOCKED
+                possibilities.append(Trace.from_edges(edges))
+
+        for p in possibilities:
+            connected = [e for e in Edge if edges[e] == EdgeStatus.CONNECTED]
+            exit = [c for c in connected if c != entry][0]
+            new_board = copy.deepcopy(grid)
+            new_board.grid[pos] = p.value
+            new_board.deduce_all_unknowns()
+            new_grid = self.find_loop(add(pos, exit.deltas),
+                                      exit.opposite,
+                                      new_board.grid,
+                                      visited | {pos})
+            if new_grid is not None:
+                return new_grid
+            return None
+
+        raise ValueError(f'No loop found!')
 
 if __name__ == '__main__':
     filename = 'input/Day9.txt'
     data = read_file(filename)
 
     main_board = MainBoard(data)
-    changed = True
-    count = 0
-    while changed:
-        saved = main_board.grid.copy()
-        main_board.deduce_unknowns()
-        if np.array_equal(saved, main_board.grid):
-            changed = False
-        count += 1
-    print(main_board.print_time)
+
+    main_board.deduce_all_unknowns()
+    print(f'The answer to Part 1 is {main_board.print_time}.')
+
+    main_board.find_loop()
+    print(f'The answer to Part 2 is {main_board.print_time}.')
