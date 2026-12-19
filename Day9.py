@@ -6,10 +6,6 @@ import networkx as nx
 def add(a: tuple, b: tuple) -> tuple:
     return tuple(x + y for x, y in zip(a, b))
 
-def opposite(a: tuple) -> tuple:
-    x, y = a
-    return -x, -y
-
 class Trace(str, Enum):
     F = 'F'
     SEVEN = '7'
@@ -95,6 +91,7 @@ class MainBoard:
             stack = [n for n in self.grid.nodes if self.grid.degree(n) != 2]
         else:
             stack = start
+
         while stack:
             pos = stack.pop()
             if self.grid.degree(pos) == 2:
@@ -108,13 +105,60 @@ class MainBoard:
                     connected.add(n)
             if len(connected) == 2:
                 # this trace is known and we can drop the other edges
-                # those neighbors now have new info so we can put them on the stack
+                # those neighbors now have new info so we can put them, and if they
+                # are now known, their neighbors also, on the stack
                 unconnected_neighbors = set(list(self.grid.neighbors(pos))) - connected
                 for n in unconnected_neighbors:
                     self.grid.remove_edge(pos, n)
                     stack.append(n)
                     if self.grid.degree(n) == 2:
                         stack.extend(self.grid.neighbors(n))
+
+    def find_big_loop(self):
+        connected_view = nx.subgraph_view(self.grid,
+                              filter_edge=lambda u, v: \
+                                  self.grid.degree(u) == 2 or self.grid.degree(v) == 2)
+
+        while True:
+            before = self.grid.number_of_edges()
+            print(before)
+            stack = [n for n in self.grid.nodes if self.grid.degree(n) != 2]
+            while stack:
+                pos = stack.pop()
+                if self.grid.degree(pos) == 2:
+                    continue
+
+                connected = set()
+                for n in self.grid.neighbors(pos):
+                    if self.grid.degree(n) == 2:
+                        connected.add(n)
+                unconnected_neighbors = set(self.grid.neighbors(pos)) - connected
+
+                if len(connected) == 2:
+                    edges_to_remove = unconnected_neighbors
+                else:
+                    edges_to_remove = []
+                    for n in unconnected_neighbors:
+                        if nx.has_path(connected_view, pos, n):
+                            # Using this edge would create a loop
+                            if (nx.shortest_path_length(connected_view, pos, n) + 1 == \
+                                    self.total_traces):
+                                continue
+                            edges_to_remove.append(n)
+                    if edges_to_remove:
+                        stack.append(pos)
+
+                for n in edges_to_remove:
+                    # remove the edge to this neighbor.  It now has new info, so
+                    # we can put it, and if it is now know, any of its neighbors on the stack
+                    self.grid.remove_edge(pos, n)
+                    stack.append(n)
+                    if self.grid.degree(n) == 2:
+                        stack.extend(self.grid.neighbors(n))
+
+            if self.grid.number_of_edges() == before:
+                break
+
 
 if __name__ == '__main__':
     filename = 'input/Day9.txt'
@@ -123,5 +167,7 @@ if __name__ == '__main__':
     main_board = MainBoard(data)
 
     main_board.deduce_unknowns()
-    grid = main_board.to_grid()
     print(f'The answer to Part 1 is {main_board.print_time}.')
+
+    main_board.find_big_loop()
+    print(f'The answer to Part 2 is {main_board.print_time}.')
