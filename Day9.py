@@ -121,7 +121,6 @@ class MainBoard:
 
         while True:
             before = self.grid.number_of_edges()
-            print(before)
             stack = [n for n in self.grid.nodes if self.grid.degree(n) != 2]
             while stack:
                 pos = stack.pop()
