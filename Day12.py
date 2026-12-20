@@ -76,3 +76,5 @@ if __name__ == '__main__':
                     costs[room][i][p] = nx.shortest_path_length(g, p[0], p[1], weight='weight')
                 except nx.exception.NetworkXNoPath:
                     costs[room][i][p] = float('inf')
+
+    print(f'The answer to Part 1 is {costs['T'][9][('L', 'R')]}')
